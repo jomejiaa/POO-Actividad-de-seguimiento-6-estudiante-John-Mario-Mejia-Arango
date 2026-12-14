@@ -9,3 +9,5 @@ En este repositorio están los entregables relacionados con el ejercicio del seg
 En esta actividad se trabajo con Apache Netbeans, en el documento PDF encontrara la portada, el desarrollo del ejercicio (interfaz de usuario) y su diagrama de clases, junto el diagrama de casos de uso, en adición la URL de este repositorio.
 
 PDF
+
+[Programación Orientada a Objetos seguimiento 6 JMMA 1017243551cc.pdf](https://github.com/user-attachments/files/36349568/Programacion.Orientada.a.Objetos.seguimiento.6.JMMA.1017243551cc.pdf)
