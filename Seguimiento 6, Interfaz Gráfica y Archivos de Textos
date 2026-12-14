@@ -1,0 +1,869 @@
+// Seguimiento6.java
+
+package com.mycompany.seguimiento6;
+
+import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
+
+
+public class Seguimiento6 {
+
+    public static void main(String[] args) {
+
+        try {
+
+            UIManager.setLookAndFeel(
+                    UIManager.getSystemLookAndFeelClassName());
+
+        } catch (Exception e) {
+
+            System.err.println(
+                    "No fue posible configurar la apariencia: "
+                    + e.getMessage());
+        }
+
+        SwingUtilities.invokeLater(() -> {
+
+            VentanaPrincipal ventana = new VentanaPrincipal();
+
+            ventana.setVisible(true);
+        });
+    }
+}
+
+//Contacto.java
+
+package com.mycompany.seguimiento6;
+
+public class Contacto {
+
+    private String nombre;
+    private String telefono;
+
+    public Contacto(String nombre, String telefono) {
+        this.nombre = nombre;
+        this.telefono = telefono;
+    }
+
+    public String getNombre() {
+        return nombre;
+    }
+
+    public String getTelefono() {
+        return telefono;
+    }
+
+    public void setNombre(String nombre) {
+        this.nombre = nombre;
+    }
+
+    public void setTelefono(String telefono) {
+        this.telefono = telefono;
+    }
+
+    @Override
+    public String toString() {
+        return nombre + "!" + telefono;
+    }
+}
+
+//GestorContactos.java
+
+package com.mycompany.seguimiento6;
+
+import java.io.File;
+import java.io.IOException;
+import java.io.RandomAccessFile;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
+
+
+public class GestorContactos {
+
+    private final File archivo;
+
+    public GestorContactos() {
+        archivo = new File("friendsContact.txt");
+    }
+
+    private void inicializarArchivo() throws IOException {
+        if (!archivo.exists()) {
+            archivo.createNewFile();
+        }
+    }
+
+    private void validarNombre(String nombre) {
+
+        if (nombre == null || nombre.trim().isEmpty()) {
+            throw new IllegalArgumentException(
+                    "El nombre no puede estar vacio.");
+        }
+
+        if (nombre.contains("!") || nombre.contains("\n")
+                || nombre.contains("\r")) {
+            throw new IllegalArgumentException(
+                    "El nombre contiene caracteres no permitidos.");
+        }
+    }
+
+    private void validarTelefono(String telefono) {
+
+        if (telefono == null || telefono.trim().isEmpty()) {
+            throw new IllegalArgumentException(
+                    "El telefono no puede estar vacio.");
+        }
+
+        if (!telefono.matches("[0-9]+")) {
+            throw new IllegalArgumentException(
+                    "El telefono solo puede contener numeros.");
+        }
+    }
+
+    private void validarContacto(Contacto contacto) {
+        validarNombre(contacto.getNombre());
+        validarTelefono(contacto.getTelefono());
+    }
+
+    private String leerLinea(RandomAccessFile raf)
+            throws IOException {
+
+        String linea = raf.readLine();
+
+        if (linea == null) {
+            return null;
+        }
+
+        return new String(
+                linea.getBytes(StandardCharsets.ISO_8859_1),
+                StandardCharsets.UTF_8);
+    }
+
+    private void escribirContacto(RandomAccessFile raf,
+            Contacto contacto) throws IOException {
+
+        String linea = contacto.toString()
+                + System.lineSeparator();
+
+        raf.write(linea.getBytes(StandardCharsets.UTF_8));
+    }
+
+    public List<Contacto> leerContactos() throws IOException {
+
+        inicializarArchivo();
+
+        List<Contacto> contactos = new ArrayList<>();
+
+        try (RandomAccessFile raf =
+                new RandomAccessFile(archivo, "r")) {
+
+            while (raf.getFilePointer() < raf.length()) {
+
+                String linea = leerLinea(raf);
+
+                if (linea == null || linea.trim().isEmpty()) {
+                    continue;
+                }
+
+                String[] datos = linea.split("!", -1);
+
+                if (datos.length != 2) {
+                    throw new IOException(
+                            "Se encontro un registro con formato invalido.");
+                }
+
+                Contacto contacto = new Contacto(
+                        datos[0], datos[1]);
+
+                try {
+                    validarContacto(contacto);
+                } catch (IllegalArgumentException e) {
+                    throw new IOException(
+                            "El archivo contiene un contacto invalido.", e);
+                }
+
+                contactos.add(contacto);
+            }
+        }
+
+        return contactos;
+    }
+
+    public void crearContacto(String nombre, String telefono)
+            throws IOException {
+
+        validarNombre(nombre);
+        validarTelefono(telefono);
+
+        nombre = nombre.trim();
+        telefono = telefono.trim();
+
+        List<Contacto> contactos = leerContactos();
+
+        for (Contacto contacto : contactos) {
+
+            if (contacto.getNombre().equalsIgnoreCase(nombre)) {
+                throw new IllegalArgumentException(
+                        "Ya existe un contacto con ese nombre.");
+            }
+
+            if (contacto.getTelefono().equals(telefono)) {
+                throw new IllegalArgumentException(
+                        "Ya existe un contacto con ese telefono.");
+            }
+        }
+
+        Contacto nuevoContacto =
+                new Contacto(nombre, telefono);
+
+        try (RandomAccessFile raf =
+                new RandomAccessFile(archivo, "rw")) {
+
+            raf.seek(raf.length());
+
+            if (raf.length() > 0) {
+
+                raf.seek(raf.length() - 1);
+                int ultimoByte = raf.read();
+
+                raf.seek(raf.length());
+
+                if (ultimoByte != '\n' && ultimoByte != '\r') {
+                    raf.write(System.lineSeparator()
+                            .getBytes(StandardCharsets.UTF_8));
+                }
+            }
+
+            escribirContacto(raf, nuevoContacto);
+        }
+    }
+
+    public void actualizarContacto(String nombre,
+            String nuevoTelefono) throws IOException {
+
+        validarNombre(nombre);
+        validarTelefono(nuevoTelefono);
+
+        nombre = nombre.trim();
+        nuevoTelefono = nuevoTelefono.trim();
+
+        List<Contacto> contactos = leerContactos();
+
+        Contacto contactoEncontrado = null;
+
+        for (Contacto contacto : contactos) {
+
+            if (contacto.getNombre().equalsIgnoreCase(nombre)) {
+                contactoEncontrado = contacto;
+                break;
+            }
+        }
+
+        if (contactoEncontrado == null) {
+            throw new IllegalArgumentException(
+                    "El contacto que desea actualizar no existe.");
+        }
+
+        for (Contacto contacto : contactos) {
+
+            if (contacto != contactoEncontrado
+                    && contacto.getTelefono().equals(nuevoTelefono)) {
+
+                throw new IllegalArgumentException(
+                        "El telefono ya pertenece a otro contacto.");
+            }
+        }
+
+        contactoEncontrado.setTelefono(nuevoTelefono);
+
+        guardarContactos(contactos);
+    }
+
+    public void eliminarContacto(String nombre)
+            throws IOException {
+
+        validarNombre(nombre);
+
+        nombre = nombre.trim();
+
+        List<Contacto> contactos = leerContactos();
+
+        Contacto contactoEncontrado = null;
+
+        for (Contacto contacto : contactos) {
+
+            if (contacto.getNombre().equalsIgnoreCase(nombre)) {
+                contactoEncontrado = contacto;
+                break;
+            }
+        }
+
+        if (contactoEncontrado == null) {
+            throw new IllegalArgumentException(
+                    "El contacto que desea eliminar no existe.");
+        }
+
+        contactos.remove(contactoEncontrado);
+
+        guardarContactos(contactos);
+    }
+
+    private void guardarContactos(List<Contacto> contactos)
+            throws IOException {
+
+        File temporal = File.createTempFile(
+                "contactos_", ".txt",
+                archivo.getAbsoluteFile().getParentFile());
+
+        try {
+
+            try (RandomAccessFile tmpraf =
+                    new RandomAccessFile(temporal, "rw")) {
+
+                tmpraf.setLength(0);
+
+                for (Contacto contacto : contactos) {
+                    escribirContacto(tmpraf, contacto);
+                }
+            }
+
+            Files.move(
+                    temporal.toPath(),
+                    archivo.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING);
+
+        } finally {
+
+            Files.deleteIfExists(temporal.toPath());
+        }
+    }
+}
+
+//VentanaPrincipal
+
+package com.mycompany.seguimiento6;
+import javax.swing.JOptionPane;
+import javax.swing.ListSelectionModel;
+import javax.swing.table.DefaultTableModel;
+import java.io.IOException;
+import java.util.List;
+
+public class VentanaPrincipal extends javax.swing.JFrame {
+    
+    private final GestorContactos gestor = new GestorContactos();
+    private DefaultTableModel modeloTabla;
+    
+    private static final java.util.logging.Logger logger = java.util.logging.Logger.getLogger(VentanaPrincipal.class.getName());
+
+
+    public VentanaPrincipal() {
+        
+        initComponents();
+
+        setLocationRelativeTo(null);
+        setResizable(false);
+
+        configurarTabla();
+
+        try {
+
+            cargarContactos();
+
+        } catch (IOException e) {
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Error al cargar los contactos: " + e.getMessage(),
+                    "Error de archivo",
+                    JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+   
+    private void configurarTabla() {
+
+        modeloTabla = new DefaultTableModel(
+                new String[]{"Nombre", "Teléfono"}, 0) {
+
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return false;
+            }
+        };
+
+        tblContactos.setModel(modeloTabla);
+
+        tblContactos.setSelectionMode(
+                ListSelectionModel.SINGLE_SELECTION);
+
+        tblContactos.getTableHeader().setReorderingAllowed(false);
+
+        tblContactos.setRowHeight(25);
+
+        tblContactos.setFillsViewportHeight(true);
+
+        tblContactos.getColumnModel().getColumn(0)
+                .setPreferredWidth(350);
+
+        tblContactos.getColumnModel().getColumn(1)
+                .setPreferredWidth(200);
+
+        lblTotalContactos.setText("Contactos registrados: 0");
+        
+        tblContactos.getSelectionModel().addListSelectionListener(e -> {
+
+            if (!e.getValueIsAdjusting()) {
+                seleccionarContacto();
+            }
+        });
+    }
+
+    private void cargarContactos() throws IOException {
+
+        List<Contacto> contactos = gestor.leerContactos();
+
+        modeloTabla.setRowCount(0);
+
+        for (Contacto contacto : contactos) {
+
+            modeloTabla.addRow(new Object[]{
+                contacto.getNombre(),
+                contacto.getTelefono()
+            });
+        }
+
+        lblTotalContactos.setText(
+                "Contactos registrados: " + contactos.size());
+    }
+
+    private void limpiarCampos() {
+
+        txtNombre.setText("");
+        txtTelefono.setText("");
+
+        tblContactos.clearSelection();
+
+        txtNombre.requestFocusInWindow();
+    }
+
+    
+    private void seleccionarContacto() {
+
+        int fila = tblContactos.getSelectedRow();
+
+        if (fila != -1) {
+
+            int filaModelo = tblContactos
+                    .convertRowIndexToModel(fila);
+
+            String nombre = modeloTabla
+                    .getValueAt(filaModelo, 0).toString();
+
+            String telefono = modeloTabla
+                    .getValueAt(filaModelo, 1).toString();
+
+            txtNombre.setText(nombre);
+            txtTelefono.setText(telefono);
+        }
+    }
+
+    /**
+     * This method is called from within the constructor to initialize the form.
+     * WARNING: Do NOT modify this code. The content of this method is always
+     * regenerated by the Form Editor.
+     */
+    @SuppressWarnings("unchecked")
+    // <editor-fold defaultstate="collapsed" desc="Generated Code">                          
+    private void initComponents() {
+
+        lblTitulo = new javax.swing.JLabel();
+        lblSubtitulo = new javax.swing.JLabel();
+        pnlDatos = new javax.swing.JPanel();
+        lblNombre = new javax.swing.JLabel();
+        lblTelefono = new javax.swing.JLabel();
+        txtNombre = new javax.swing.JTextField();
+        txtTelefono = new javax.swing.JTextField();
+        btnCreate = new javax.swing.JButton();
+        btnRead = new javax.swing.JButton();
+        btnUpdate = new javax.swing.JButton();
+        btnDelete = new javax.swing.JButton();
+        lblContactos = new javax.swing.JLabel();
+        scpContactos = new javax.swing.JScrollPane();
+        tblContactos = new javax.swing.JTable();
+        lblTotalContactos = new javax.swing.JLabel();
+        btnLimpiar = new javax.swing.JButton();
+
+        setDefaultCloseOperation(javax.swing.WindowConstants.EXIT_ON_CLOSE);
+        setTitle("Seguimiento 6. Sistema de gestión de contactos");
+        setResizable(false);
+
+        lblTitulo.setFont(new java.awt.Font("Segoe UI", 1, 24)); // NOI18N
+        lblTitulo.setText("Gestión de contactos");
+
+        lblSubtitulo.setText("Seguimiento 6 - Programación Orientada a Objetos");
+
+        pnlDatos.setBorder(javax.swing.BorderFactory.createTitledBorder("Datos del contacto"));
+
+        lblNombre.setFont(new java.awt.Font("Segoe UI", 0, 14)); // NOI18N
+        lblNombre.setText("Nombre:");
+
+        lblTelefono.setFont(new java.awt.Font("Segoe UI", 0, 14)); // NOI18N
+        lblTelefono.setText("Teléfono:");
+
+        txtNombre.setFont(new java.awt.Font("Segoe UI", 0, 14)); // NOI18N
+        txtNombre.setHorizontalAlignment(javax.swing.JTextField.LEFT);
+
+        txtTelefono.setFont(new java.awt.Font("Segoe UI", 0, 14)); // NOI18N
+        txtTelefono.setHorizontalAlignment(javax.swing.JTextField.LEFT);
+
+        javax.swing.GroupLayout pnlDatosLayout = new javax.swing.GroupLayout(pnlDatos);
+        pnlDatos.setLayout(pnlDatosLayout);
+        pnlDatosLayout.setHorizontalGroup(
+            pnlDatosLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addGroup(pnlDatosLayout.createSequentialGroup()
+                .addGap(17, 17, 17)
+                .addGroup(pnlDatosLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.TRAILING)
+                    .addComponent(lblNombre)
+                    .addComponent(lblTelefono))
+                .addGap(69, 69, 69)
+                .addGroup(pnlDatosLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING, false)
+                    .addComponent(txtTelefono, javax.swing.GroupLayout.DEFAULT_SIZE, 324, Short.MAX_VALUE)
+                    .addComponent(txtNombre))
+                .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
+        );
+        pnlDatosLayout.setVerticalGroup(
+            pnlDatosLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addGroup(pnlDatosLayout.createSequentialGroup()
+                .addContainerGap()
+                .addGroup(pnlDatosLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+                    .addComponent(lblNombre)
+                    .addComponent(txtNombre, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
+                .addGap(18, 18, 18)
+                .addGroup(pnlDatosLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+                    .addComponent(lblTelefono)
+                    .addComponent(txtTelefono, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
+                .addContainerGap(17, Short.MAX_VALUE))
+        );
+
+        btnCreate.setFont(new java.awt.Font("Segoe UI", 1, 14)); // NOI18N
+        btnCreate.setText("Create");
+        btnCreate.setToolTipText("Registrar un nuevo contacto");
+        btnCreate.addActionListener(this::btnCreateActionPerformed);
+
+        btnRead.setFont(new java.awt.Font("Segoe UI", 1, 14)); // NOI18N
+        btnRead.setText("Read");
+        btnRead.setToolTipText("Consultar los contactos registrados");
+        btnRead.addActionListener(this::btnReadActionPerformed);
+
+        btnUpdate.setFont(new java.awt.Font("Segoe UI", 1, 14)); // NOI18N
+        btnUpdate.setText("Update");
+        btnUpdate.setToolTipText("Actualizar el teléfono de un contacto");
+        btnUpdate.addActionListener(this::btnUpdateActionPerformed);
+
+        btnDelete.setFont(new java.awt.Font("Segoe UI", 1, 14)); // NOI18N
+        btnDelete.setText("Delete");
+        btnDelete.setToolTipText("Eliminar un contacto existente");
+        btnDelete.addActionListener(this::btnDeleteActionPerformed);
+
+        lblContactos.setFont(new java.awt.Font("Segoe UI", 0, 14)); // NOI18N
+        lblContactos.setText("Contactos registrados");
+
+        tblContactos.setModel(new javax.swing.table.DefaultTableModel(
+            new Object [][] {
+                {null, null},
+                {null, null},
+                {null, null},
+                {null, null}
+            },
+            new String [] {
+                "Title 1", "Title 2"
+            }
+        ));
+        scpContactos.setViewportView(tblContactos);
+
+        lblTotalContactos.setText("Contactos registrados: 0");
+
+        btnLimpiar.setFont(new java.awt.Font("Segoe UI", 1, 14)); // NOI18N
+        btnLimpiar.setText("Limpiar campos");
+        btnLimpiar.setToolTipText("Limpiar los campos del formulario");
+        btnLimpiar.addActionListener(this::btnLimpiarActionPerformed);
+
+        javax.swing.GroupLayout layout = new javax.swing.GroupLayout(getContentPane());
+        getContentPane().setLayout(layout);
+        layout.setHorizontalGroup(
+            layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addGroup(layout.createSequentialGroup()
+                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                    .addGroup(layout.createSequentialGroup()
+                        .addGap(16, 16, 16)
+                        .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                            .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                                .addGroup(layout.createSequentialGroup()
+                                    .addComponent(lblContactos)
+                                    .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, 362, Short.MAX_VALUE))
+                                .addGroup(layout.createSequentialGroup()
+                                    .addGap(28, 28, 28)
+                                    .addComponent(btnCreate)
+                                    .addGap(36, 36, 36)
+                                    .addComponent(btnRead)
+                                    .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, 62, Short.MAX_VALUE)
+                                    .addComponent(btnUpdate)
+                                    .addGap(35, 35, 35)
+                                    .addComponent(btnDelete)
+                                    .addGap(37, 37, 37)))
+                            .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.TRAILING, false)
+                                .addComponent(pnlDatos, javax.swing.GroupLayout.Alignment.LEADING, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                                .addComponent(scpContactos, javax.swing.GroupLayout.Alignment.LEADING, javax.swing.GroupLayout.DEFAULT_SIZE, 496, Short.MAX_VALUE)
+                                .addGroup(layout.createSequentialGroup()
+                                    .addGap(21, 21, 21)
+                                    .addComponent(lblTotalContactos)
+                                    .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                                    .addComponent(btnLimpiar)
+                                    .addGap(27, 27, 27)))))
+                    .addGroup(layout.createSequentialGroup()
+                        .addGap(145, 145, 145)
+                        .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                            .addComponent(lblSubtitulo)
+                            .addComponent(lblTitulo))
+                        .addGap(0, 0, Short.MAX_VALUE)))
+                .addContainerGap(19, Short.MAX_VALUE))
+        );
+        layout.setVerticalGroup(
+            layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addGroup(layout.createSequentialGroup()
+                .addGap(22, 22, 22)
+                .addComponent(lblTitulo)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
+                .addComponent(lblSubtitulo)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                .addComponent(pnlDatos, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addGap(22, 22, 22)
+                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+                    .addComponent(btnCreate)
+                    .addComponent(btnRead)
+                    .addComponent(btnUpdate)
+                    .addComponent(btnDelete))
+                .addGap(18, 18, 18)
+                .addComponent(lblContactos)
+                .addGap(18, 18, 18)
+                .addComponent(scpContactos, javax.swing.GroupLayout.PREFERRED_SIZE, 100, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addGap(23, 23, 23)
+                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+                    .addComponent(lblTotalContactos)
+                    .addComponent(btnLimpiar))
+                .addContainerGap(19, Short.MAX_VALUE))
+        );
+
+        pack();
+    }// </editor-fold>                        
+
+    private void btnCreateActionPerformed(java.awt.event.ActionEvent evt) {                                          
+    try {
+
+        String nombre = txtNombre.getText().trim();
+        String telefono = txtTelefono.getText().trim();
+
+        gestor.crearContacto(nombre, telefono);
+
+        cargarContactos();
+
+        JOptionPane.showMessageDialog(
+                this,
+                "Contacto creado correctamente.",
+                "Create",
+                JOptionPane.INFORMATION_MESSAGE);
+
+        limpiarCampos();
+
+    } catch (IllegalArgumentException e) {
+
+        JOptionPane.showMessageDialog(
+                this,
+                e.getMessage(),
+                "Error de validacion",
+                JOptionPane.WARNING_MESSAGE);
+
+    } catch (IOException e) {
+
+        JOptionPane.showMessageDialog(
+                this,
+                "Error al acceder al archivo: " + e.getMessage(),
+                "Error de archivo",
+                JOptionPane.ERROR_MESSAGE);
+    }
+    }                                         
+
+    private void btnReadActionPerformed(java.awt.event.ActionEvent evt) {                                        
+    try {
+
+        cargarContactos();
+
+        limpiarCampos();
+
+        if (modeloTabla.getRowCount() == 0) {
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    "No existen contactos registrados.",
+                    "Read",
+                    JOptionPane.INFORMATION_MESSAGE);
+
+        } else {
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Contactos consultados correctamente.\n"
+                    + "Total de contactos: "
+                    + modeloTabla.getRowCount(),
+                    "Read",
+                    JOptionPane.INFORMATION_MESSAGE);
+        }
+
+    } catch (IOException e) {
+
+        JOptionPane.showMessageDialog(
+                this,
+                "Error al leer el archivo: " + e.getMessage(),
+                "Error de archivo",
+                JOptionPane.ERROR_MESSAGE);
+    }
+    }                                       
+
+    private void btnUpdateActionPerformed(java.awt.event.ActionEvent evt) {                                          
+    try {
+
+        String nombre = txtNombre.getText().trim();
+        String nuevoTelefono = txtTelefono.getText().trim();
+
+        gestor.actualizarContacto(nombre, nuevoTelefono);
+
+        cargarContactos();
+
+        JOptionPane.showMessageDialog(
+                this,
+                "Contacto actualizado correctamente.",
+                "Update",
+                JOptionPane.INFORMATION_MESSAGE);
+
+        limpiarCampos();
+
+    } catch (IllegalArgumentException e) {
+
+        JOptionPane.showMessageDialog(
+                this,
+                e.getMessage(),
+                "Error de validacion",
+                JOptionPane.WARNING_MESSAGE);
+
+    } catch (IOException e) {
+
+        JOptionPane.showMessageDialog(
+                this,
+                "Error al actualizar el archivo: " + e.getMessage(),
+                "Error de archivo",
+                JOptionPane.ERROR_MESSAGE);
+    }
+    }                                         
+
+    private void btnDeleteActionPerformed(java.awt.event.ActionEvent evt) {                                          
+    try {
+
+        String nombre = txtNombre.getText().trim();
+
+        if (nombre.isEmpty()) {
+
+            throw new IllegalArgumentException(
+                    "Debe ingresar o seleccionar el nombre del contacto.");
+        }
+
+        int respuesta = JOptionPane.showConfirmDialog(
+                this,
+                "¿Esta seguro de eliminar el contacto "
+                + nombre + "?",
+                "Confirmar eliminacion",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.WARNING_MESSAGE);
+
+        if (respuesta == JOptionPane.YES_OPTION) {
+
+            gestor.eliminarContacto(nombre);
+
+            cargarContactos();
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Contacto eliminado correctamente.",
+                    "Delete",
+                    JOptionPane.INFORMATION_MESSAGE);
+
+            limpiarCampos();
+        }
+
+    } catch (IllegalArgumentException e) {
+
+        JOptionPane.showMessageDialog(
+                this,
+                e.getMessage(),
+                "Error de validacion",
+                JOptionPane.WARNING_MESSAGE);
+
+    } catch (IOException e) {
+
+        JOptionPane.showMessageDialog(
+                this,
+                "Error al eliminar el contacto: " + e.getMessage(),
+                "Error de archivo",
+                JOptionPane.ERROR_MESSAGE);
+    }
+    }                                         
+
+    private void btnLimpiarActionPerformed(java.awt.event.ActionEvent evt) {                                           
+    limpiarCampos();
+    }                                          
+
+    /**
+     * @param args the command line arguments
+     */
+    public static void main(String args[]) {
+        /* Set the Nimbus look and feel */
+        //<editor-fold defaultstate="collapsed" desc=" Look and feel setting code (optional) ">
+        /* If Nimbus (introduced in Java SE 6) is not available, stay with the default look and feel.
+         * For details see http://download.oracle.com/javase/tutorial/uiswing/lookandfeel/plaf.html 
+         */
+        try {
+            for (javax.swing.UIManager.LookAndFeelInfo info : javax.swing.UIManager.getInstalledLookAndFeels()) {
+                if ("Nimbus".equals(info.getName())) {
+                    javax.swing.UIManager.setLookAndFeel(info.getClassName());
+                    break;
+                }
+            }
+        } catch (ReflectiveOperationException | javax.swing.UnsupportedLookAndFeelException ex) {
+            logger.log(java.util.logging.Level.SEVERE, null, ex);
+        }
+        //</editor-fold>
+
+        /* Create and display the form */
+        java.awt.EventQueue.invokeLater(() -> new VentanaPrincipal().setVisible(true));
+    }
+
+    // Variables declaration - do not modify                     
+    private javax.swing.JButton btnCreate;
+    private javax.swing.JButton btnDelete;
+    private javax.swing.JButton btnLimpiar;
+    private javax.swing.JButton btnRead;
+    private javax.swing.JButton btnUpdate;
+    private javax.swing.JLabel lblContactos;
+    private javax.swing.JLabel lblNombre;
+    private javax.swing.JLabel lblSubtitulo;
+    private javax.swing.JLabel lblTelefono;
+    private javax.swing.JLabel lblTitulo;
+    private javax.swing.JLabel lblTotalContactos;
+    private javax.swing.JPanel pnlDatos;
+    private javax.swing.JScrollPane scpContactos;
+    private javax.swing.JTable tblContactos;
+    private javax.swing.JTextField txtNombre;
+    private javax.swing.JTextField txtTelefono;
+    // End of variables declaration                   
+}
